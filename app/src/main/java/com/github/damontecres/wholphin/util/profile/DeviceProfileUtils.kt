@@ -151,7 +151,8 @@ fun createDeviceProfile(
         type = DlnaProfileType.VIDEO
         context = EncodingContext.STREAMING
 
-        container = Codec.Container.TS
+        // AV1 in HLS must use fMP4; AV1 is not valid in MPEG-TS.
+        container = if (supportsAV1) Codec.Container.MP4 else Codec.Container.TS
         protocol = MediaStreamProtocol.HLS
 
         // Prefer AV1 for transcoding when the device has a hardware AV1 decoder.
