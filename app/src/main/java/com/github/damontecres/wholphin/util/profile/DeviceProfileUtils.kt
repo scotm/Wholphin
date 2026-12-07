@@ -154,6 +154,9 @@ fun createDeviceProfile(
         container = Codec.Container.TS
         protocol = MediaStreamProtocol.HLS
 
+        // Prefer AV1 for transcoding when the device has a hardware AV1 decoder.
+        // Jellyfin chooses the first supported codec from this list.
+        if (supportsAV1) videoCodec(Codec.Video.AV1)
         if (supportsHevc) videoCodec(Codec.Video.HEVC)
         videoCodec(Codec.Video.H264)
 
