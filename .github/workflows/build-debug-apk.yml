@@ -33,11 +33,29 @@ jobs:
         with:
           packages: 'platform-tools build-tools;36.0.0 ndk;29.0.14206865'
 
+      - name: Install stable debug keystore
+        env:
+          DEBUG_KEYSTORE: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE" ]; then
+            echo "::error::DEBUG_KEYSTORE secret is not set; the build would use a throwaway debug key and would not upgrade in place."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$DEBUG_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDefaultDebug
 
       - name: List APKs
         run: find app/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
+
+      - name: Report APK signer
+        run: |
+          APK=$(find app/build/outputs/apk -name '*-armeabi-v7a.apk' | head -1)
+          echo "Signer of $APK:"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | grep -E 'Signer #1 certificate (DN|SHA-256)' || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
