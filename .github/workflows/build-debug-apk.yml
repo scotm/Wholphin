@@ -45,6 +45,9 @@ jobs:
           printf '%s' "$DEBUG_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
 
+      - name: Run device profile tests
+        run: ./gradlew --no-daemon testDefaultDebugUnitTest --tests 'com.github.damontecres.wholphin.util.profile.TestDeviceProfileUtils'
+
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDefaultDebug
 

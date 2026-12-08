@@ -381,6 +381,26 @@ class MediaCodecCapabilitiesTest(
         return Size(maxWidth, maxHeight)
     }
 
+    /**
+     * Returns the physical size of the current display, normalised to landscape.
+     *
+     * The display mode is preferred over resource metrics because it reports the
+     * actual panel/HDMI signal rather than a possibly scaled UI surface.
+     */
+    fun getDisplaySize(): Size {
+        val mode = display.mode
+        val modeWidth = mode?.physicalWidth ?: 0
+        val modeHeight = mode?.physicalHeight ?: 0
+        val size =
+            if (modeWidth > 0 && modeHeight > 0) {
+                Size(modeWidth, modeHeight)
+            } else {
+                val metrics = context.resources.displayMetrics
+                Size(metrics.widthPixels, metrics.heightPixels)
+            }
+        return if (size.width >= size.height) size else Size(size.height, size.width)
+    }
+
     private fun getMaxResolution(
         mime: String,
         hardwareOnly: Boolean,

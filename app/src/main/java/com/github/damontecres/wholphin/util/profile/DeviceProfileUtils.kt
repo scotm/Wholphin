@@ -83,6 +83,27 @@ fun createDeviceProfile(
     val decodeAv1 = overrides.decodeAv1
     val maxResolution = overrides.maxResolution
 
+    // Negotiate a display box, not just a height. Capping only the height lets a
+    // 2.39:1 film transcode to e.g. 2576x1080, which is wider than a 1080p panel
+    // can show; the client then has to downscale it anyway. Sending both caps
+    // makes the server fit the video into the panel at the requested height and
+    // keeps the output at the display's real horizontal resolution.
+    val maxResolutionBox =
+        if (maxResolution > 0) {
+            val displaySize = mediaTest.getDisplaySize()
+            val shortSide = minOf(displaySize.width, displaySize.height)
+            val longSide = maxOf(displaySize.width, displaySize.height)
+            if (shortSide > 0 && longSide > 0) {
+                val height = minOf(maxResolution, shortSide)
+                Size((height.toLong() * longSide / shortSide).toInt(), height)
+            } else {
+                // Display size unavailable: fall back to a 16:9 box.
+                Size(maxResolution * 16 / 9, maxResolution)
+            }
+        } else {
+            null
+        }
+
     val allowedAudioCodecs =
         when {
             downMixAudio -> {
@@ -170,9 +191,10 @@ fun createDeviceProfile(
         copyTimestamps = false
         enableSubtitlesInManifest = true
 
-        if (maxResolution > 0) {
+        maxResolutionBox?.let { box ->
             conditions {
-                ProfileConditionValue.HEIGHT lowerThanOrEquals maxResolution
+                ProfileConditionValue.HEIGHT lowerThanOrEquals box.height
+                ProfileConditionValue.WIDTH lowerThanOrEquals box.width
             }
         }
     }
@@ -461,7 +483,7 @@ fun createDeviceProfile(
         }
     }
 
-    if (maxResolution > 0) {
+    maxResolutionBox?.let { box ->
         listOf(
             Codec.Video.MPEG,
             Codec.Video.MPEG2VIDEO,
@@ -473,7 +495,8 @@ fun createDeviceProfile(
                 codec = codecName
 
                 conditions {
-                    ProfileConditionValue.HEIGHT lowerThanOrEquals maxResolution
+                    ProfileConditionValue.HEIGHT lowerThanOrEquals box.height
+                    ProfileConditionValue.WIDTH lowerThanOrEquals box.width
                 }
             }
         }

@@ -1,11 +1,13 @@
 package com.github.damontecres.wholphin.util.profile
 
+import android.util.Size
 import com.github.damontecres.wholphin.preferences.AssPlaybackMode
 import com.github.damontecres.wholphin.preferences.PlaybackOverrides
 import io.mockk.every
 import io.mockk.mockk
 import org.jellyfin.sdk.model.api.CodecType
 import org.jellyfin.sdk.model.api.DeviceProfile
+import org.jellyfin.sdk.model.api.DlnaProfileType
 import org.jellyfin.sdk.model.api.ProfileConditionValue
 import org.junit.Assert
 import org.junit.Test
@@ -35,6 +37,7 @@ class TestDeviceProfileUtils {
         mediaTest: MediaCodecCapabilitiesTest,
         jellyfinTenEleven: Boolean = false,
         decodeAv1: Boolean = false,
+        maxResolution: Int = 0,
         forceEnabledHdr: Set<String> = emptySet(),
         forceDisabledHdr: Set<String> = emptySet(),
         directPlayInvalidDolbyVision: Boolean = false,
@@ -51,7 +54,7 @@ class TestDeviceProfileUtils {
                         assPlaybackMode = AssPlaybackMode.ASS_LIBASS
                         directPlayPgs = true
                         this.decodeAv1 = decodeAv1
-                        maxResolution = 0
+                        this.maxResolution = maxResolution
                     }.build(),
             jellyfinTenEleven = jellyfinTenEleven,
             preferAc3ForSurround = false,
@@ -167,5 +170,50 @@ class TestDeviceProfileUtils {
                 forceDisabledHdr = setOf(WholphinVideoRangeType.DOVI.serialName),
             )
         Assert.assertTrue(unsupportedRangeTypes(profile, Codec.Video.AV1).contains(WholphinVideoRangeType.DOVI.serialName))
+    }
+
+    private fun videoTranscodingConditions(profile: DeviceProfile): Map<ProfileConditionValue, String> =
+        profile.transcodingProfiles
+            .first { it.type == DlnaProfileType.VIDEO }
+            .conditions
+            .associate { it.property to it.value.orEmpty() }
+
+    @Test
+    fun `Max resolution negotiates a display box width`() {
+        val mediaTest = mockk<MediaCodecCapabilitiesTest>(relaxed = true)
+        every { mediaTest.getDisplaySize() } returns Size(1920, 1080)
+
+        val conditions = videoTranscodingConditions(buildProfile(mediaTest, maxResolution = 1080))
+        Assert.assertEquals("1920", conditions[ProfileConditionValue.WIDTH])
+        Assert.assertEquals("1080", conditions[ProfileConditionValue.HEIGHT])
+    }
+
+    @Test
+    fun `Max resolution scales the box with the setting`() {
+        val mediaTest = mockk<MediaCodecCapabilitiesTest>(relaxed = true)
+        every { mediaTest.getDisplaySize() } returns Size(1920, 1080)
+
+        val conditions = videoTranscodingConditions(buildProfile(mediaTest, maxResolution = 720))
+        Assert.assertEquals("1280", conditions[ProfileConditionValue.WIDTH])
+        Assert.assertEquals("720", conditions[ProfileConditionValue.HEIGHT])
+    }
+
+    @Test
+    fun `Max resolution is capped to the display height`() {
+        val mediaTest = mockk<MediaCodecCapabilitiesTest>(relaxed = true)
+        every { mediaTest.getDisplaySize() } returns Size(1920, 1080)
+
+        val conditions = videoTranscodingConditions(buildProfile(mediaTest, maxResolution = 2160))
+        Assert.assertEquals("1920", conditions[ProfileConditionValue.WIDTH])
+        Assert.assertEquals("1080", conditions[ProfileConditionValue.HEIGHT])
+    }
+
+    @Test
+    fun `No limit omits the size conditions`() {
+        val mediaTest = mockk<MediaCodecCapabilitiesTest>(relaxed = true)
+
+        val conditions = videoTranscodingConditions(buildProfile(mediaTest, maxResolution = 0))
+        Assert.assertFalse(conditions.containsKey(ProfileConditionValue.WIDTH))
+        Assert.assertFalse(conditions.containsKey(ProfileConditionValue.HEIGHT))
     }
 }
